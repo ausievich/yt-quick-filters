@@ -20,6 +20,8 @@ const CORS_HEADERS = {
   'Access-Control-Allow-Methods': 'GET, PUT, OPTIONS',
   'Access-Control-Allow-Headers': 'Authorization, Content-Type, If-Match, X-YouTrack-Base-Url',
   'Access-Control-Max-Age': '86400',
+  // Lets a page on the public internet reach a backend running on localhost during development.
+  'Access-Control-Allow-Private-Network': 'true',
 };
 
 function json(body: unknown, status = 200): Response {
