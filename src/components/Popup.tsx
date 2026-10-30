@@ -39,40 +39,13 @@ const Popup: React.FC = () => {
             helpText="Select several filters at once."
             onChange={settings.handleAllowMultipleFiltersChange}
           />
-        </section>
-
-        <section className="popup-settings-group">
-          <h3 className="popup-section-title">Shared filters</h3>
-
           <ToggleSetting
             checked={settings.sharedFiltersEnabled}
             label="Enable shared filters"
+            helpId="shared-filters-help"
+            helpText="Shared filters are visible to everyone on the board who has this extension."
             onChange={settings.handleSharedFiltersEnabledChange}
           />
-
-          <div
-            className={`popup-setting popup-shared-backend ${
-              !settings.sharedFiltersEnabled ? 'popup-setting--disabled' : ''
-            }`}
-          >
-            <label className="popup-input-label">
-              Backend URL
-              <input
-                type="text"
-                value={settings.sharedBackendUrlInput}
-                disabled={!settings.sharedFiltersEnabled}
-                onChange={(event) => settings.setSharedBackendUrlInput(event.target.value)}
-                onBlur={() => void settings.handleSharedBackendUrlBlur()}
-                placeholder="https://your-backend.workers.dev"
-                className="popup-input"
-              />
-            </label>
-            <p className="popup-shared-note">
-              Shared filters are visible to everyone on the board who has this extension. When
-              enabled, your YouTrack session token and board URL are sent to this backend to verify
-              your access to the board.
-            </p>
-          </div>
         </section>
 
         <section className="popup-settings-group">

@@ -5,9 +5,8 @@ import {
   StorageService,
   ALLOW_MULTIPLE_FILTERS_KEY,
   DEFAULT_ALLOW_MULTIPLE_FILTERS,
-  DEFAULT_SHARED_BACKEND_URL,
   DEFAULT_SHARED_FILTERS_ENABLED,
-  SHARED_BACKEND_URL_KEY,
+  SHARED_BACKEND_URL,
   SHARED_FILTERS_ENABLED_KEY,
 } from '../services/storage';
 import { UtilsService } from '../services/utils';
@@ -79,7 +78,6 @@ export const QuickFiltersApp: React.FC = () => {
     scope: 'personal',
   });
   const [sharedEnabled, setSharedEnabled] = useState<boolean>(DEFAULT_SHARED_FILTERS_ENABLED);
-  const [sharedBackendUrl, setSharedBackendUrl] = useState<string>(DEFAULT_SHARED_BACKEND_URL);
   const [sharedFilters, setSharedFilters] = useState<SharedFilter[]>([]);
   const [sharedUnsynced, setSharedUnsynced] = useState(false);
   const [canEditShared, setCanEditShared] = useState(false);
@@ -100,8 +98,8 @@ export const QuickFiltersApp: React.FC = () => {
 
   const { id: boardId } = storageService.getBoardInfo();
   const sharedApi = useMemo(
-    () => (sharedEnabled && sharedBackendUrl ? new SharedFiltersAPI(sharedBackendUrl) : null),
-    [sharedEnabled, sharedBackendUrl],
+    () => (sharedEnabled ? new SharedFiltersAPI(SHARED_BACKEND_URL) : null),
+    [sharedEnabled],
   );
   const sharedActive = sharedApi !== null && boardId !== 'default';
 
@@ -223,7 +221,6 @@ export const QuickFiltersApp: React.FC = () => {
   useEffect(() => {
     void storageService.getAllowMultipleFilters().then(setAllowMultipleFilters);
     void storageService.getSharedFiltersEnabled().then(setSharedEnabled);
-    void storageService.getSharedBackendUrl().then(setSharedBackendUrl);
 
     const handleStorageChange = (
       changes: Record<string, chrome.storage.StorageChange>,
@@ -238,10 +235,6 @@ export const QuickFiltersApp: React.FC = () => {
       const enabledChange = changes[SHARED_FILTERS_ENABLED_KEY];
       if (enabledChange) {
         setSharedEnabled(enabledChange.newValue ?? DEFAULT_SHARED_FILTERS_ENABLED);
-      }
-      const urlChange = changes[SHARED_BACKEND_URL_KEY];
-      if (urlChange) {
-        setSharedBackendUrl(urlChange.newValue ?? DEFAULT_SHARED_BACKEND_URL);
       }
     };
 

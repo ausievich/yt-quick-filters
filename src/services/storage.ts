@@ -17,9 +17,8 @@ export const DEFAULT_ALLOW_MULTIPLE_FILTERS = false;
 export const ALLOW_MULTIPLE_FILTERS_KEY = 'ytqf_allowMultipleFilters';
 export const SHARED_FILTERS_ENABLED_KEY = 'ytqf_sharedFiltersEnabled';
 export const DEFAULT_SHARED_FILTERS_ENABLED = false;
-export const SHARED_BACKEND_URL_KEY = 'ytqf_sharedBackendUrl';
-// Filled in once the backend is deployed. Until then the URL is set in the popup.
-export const DEFAULT_SHARED_BACKEND_URL = '';
+// TODO: replace with the deployed backend URL. Local development backend for now.
+export const SHARED_BACKEND_URL = 'http://127.0.0.1:8787';
 const SHARED_CACHE_PREFIX = 'ytqf_sharedCache_';
 
 export class StorageService {
@@ -158,14 +157,6 @@ export class StorageService {
 
   public async setSharedFiltersEnabled(enabled: boolean): Promise<void> {
     return this.setStorageValue(SHARED_FILTERS_ENABLED_KEY, enabled);
-  }
-
-  public async getSharedBackendUrl(): Promise<string> {
-    return this.getStorageValue(SHARED_BACKEND_URL_KEY, DEFAULT_SHARED_BACKEND_URL);
-  }
-
-  public async setSharedBackendUrl(url: string): Promise<void> {
-    return this.setStorageValue(SHARED_BACKEND_URL_KEY, url);
   }
 
   // Last shared filters received from the backend, shown when it cannot be reached.
