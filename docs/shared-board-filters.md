@@ -88,3 +88,82 @@
 - **Настройка «Показывать общие фильтры»:** переключатель в попапе настроек, хранится локально. При выключении запросы к бэкенду не отправляются, а переключатель Shared в модалке скрыт. Позже можно добавить переопределение для конкретной доски.
 - Правила прав по ролям.
 - Реализация через YouTrack App, если понадобится показ без расширения.
+
+## Результаты экспериментов с API YouTrack (2026-10-30)
+
+Проверялось, как отличить гостя от обычного пользователя и как узнать, может ли пользователь редактировать доску. Часть разделов выше (permanent token, «любой с доступом к доске») написана до этих проверок и с ними не согласована. Решения по ним пока не приняты.
+
+### Токен
+
+- `src/services/tokenManager.ts` уже берёт сессионный токен YouTrack из `localStorage` страницы (ключи вида `<uuid>-token`, поля `accessToken` и `expires`). Отдельно просить у пользователя permanent token не нужно.
+- На `ausievich.youtrack.cloud` ключ токена один и тот же (`be8c21a1-acaf-4e69-a223-5d9777b9a4e8-token`) до и после входа в аккаунт. Меняется только содержимое, так что по ключу гостя от пользователя не отличить.
+- Гость тоже получает токен с `accessToken` (на `youtrack.jetbrains.com` ключ `869c54ca-878c-4f0a-870d-a081021bcdbd-token`). Этим токеном читаются данные публичной доски.
+
+### Гость и обычный пользователь (справочно)
+
+Для решения о Shared это различие не нужно: важно только право редактировать доску. Данные приведены как справка.
+
+`GET /api/users/me?fields=id,login,guest`:
+
+| Инстанс                    | Пользователь | Ответ                                                           |
+| -------------------------- | ------------ | --------------------------------------------------------------- |
+| `youtrack.jetbrains.com`   | гость        | `{"login":"guest","guest":true,"id":"11-1"}`                    |
+| `ausievich.youtrack.cloud` | гость        | `{"guest":true,"login":"guest","id":"2-0"}`                     |
+| `ausievich.youtrack.cloud` | `ausievich`  | `{"guest":false,"banned":false,"login":"ausievich","id":"2-1"}` |
+| `youtrack.jetbrains.com`   | `usievich`   | `{"login":"usievich","guest":false,"id":"11-1852706"}`          |
+
+Проверки валидности токена для этого недостаточно: гостевой токен валиден, и `GET /api/agiles/:id` на публичной доске отвечает гостю `200`.
+
+### Настройки доски
+
+`GET /api/agiles/:id?fields=owner(login),updateSharingSettings(...),readSharingSettings(...)`:
+
+| Доска                                      | Пользователь | `owner`           | `updateSharingSettings`                     | `readSharingSettings`                                 |
+| ------------------------------------------ | ------------ | ----------------- | ------------------------------------------- | ----------------------------------------------------- |
+| `153-6143` (JetBrains, «Andrzej's corner») | гость        | `andrzej.gluszak` | `permittedGroups: []`, `permittedUsers: []` | `permittedGroups: [Bazel Team]`                       |
+| `153-6143`                                 | `usievich`   | `andrzej.gluszak` | `permittedGroups: []`, `permittedUsers: []` | `permittedGroups: [Bazel Team]`, `permittedUsers: []` |
+| `204-2` («YouTrack Quick Filters»)         | гость        | `ausievich`       | `permittedGroups: []`, `permittedUsers: []` | `permittedUsers: [guest]`                             |
+| `204-2`                                    | `ausievich`  | `ausievich`       | `permittedGroups: []`, `permittedUsers: []` | `permittedUsers: [guest]`                             |
+
+Вывод: `updateSharingSettings` пуст и у пользователя без прав на редактирование (`usievich` на `153-6143`), и у владельца (`ausievich` на `204-2`). По этому полю нельзя определить, может ли пользователь редактировать доску.
+
+### Пробная запись
+
+`POST /api/agiles/:id?fields=id` с телом `{}` и токеном пользователя:
+
+| Доска      | Пользователь           | Статус | Тело ответа                                                                             |
+| ---------- | ---------------------- | ------ | --------------------------------------------------------------------------------------- |
+| `204-2`    | `ausievich` (владелец) | `200`  | `{"id":"204-2","$type":"Agile"}`                                                        |
+| `153-6143` | `usievich` (без прав)  | `403`  | `{"error":"Forbidden","error_description":"You can't update agile [Andrzej's corner]"}` |
+
+Не проверено:
+
+- попадает ли пустой `POST` в историю изменений доски;
+- результат для админа YouTrack и для пользователя, у которого права на доску выданы через `updateSharingSettings` или проектные роли.
+
+### Попытки проверки через автоматизированные браузеры
+
+- Playwright (Firefox) и Chrome DevTools MCP открывали обе доски только как гость: вход в аккаунт в этих окнах не удался.
+- Запросы под `usievich` и `ausievich` выполнялись пользователем вручную в консоли обычного браузера.
+
+### Что говорит документация YouTrack
+
+- У `User` и у `/api/users/me` есть булево поле `guest`, поле `userType` есть только с YouTrack 2026.2 ([Users resource](https://www.jetbrains.com/help/youtrack/devportal/resource-api-users.html), [Operations with specific my user profile](https://www.jetbrains.com/help/youtrack/devportal/operations-api-users-me.html.md)). Для права записи они не нужны.
+- У `Agile` нет поля вида «текущий пользователь может редактировать». Документация: `updateSharingSettings` пуст, «если обновлять доску может только владелец»: [Agiles resource](https://www.jetbrains.com/help/youtrack/devportal/resource-api-agiles.html).
+- Отдельного эндпоинта прав текущего пользователя в YouTrack REST нет: `GET /api/users/me/permissions` вернул `404 No subresource for path permissions`.
+- В Hub REST API есть `GET /permissions/cache` с параметрами `query` и `principal`: [Hub REST API Get Cache](https://www.jetbrains.com/help/hub/HUB-REST-API_Permissions_Get-Cache.html). Результат проверки см. ниже.
+
+### Hub permissions cache
+
+`GET /hub/api/rest/permissions/cache?fields=permission(key),global,projects(id,name)&$top=-1` с токеном пользователя:
+
+- На `youtrack.jetbrains.com` (под `usievich`): `200`, но тело — HTML-страница (оболочка SPA, 4131 символ), а не JSON. По этому пути API там не отвечает.
+- Второй запуск (инстанс не указан, по набору прав похоже на `ausievich.youtrack.cloud`): `200`, JSON на 1939 символов, список прав вида `{"permission":{"key":"jetbrains.jetpass.project-create"},"global":true}` (`project-*`, `projectrole-*`, `role-*`, `service-*`, `user-*`, `group-*` и т.д.). В полном тексте нет подстроки `agile`.
+
+Вывод: в этом ответе есть только права Hub (`jetbrains.jetpass.*`), прав на доски YouTrack в нём нет. Для проверки «может ли пользователь обновить доску» он в таком виде не подходит.
+
+### Открытые вопросы по результатам
+
+- Выбрать способ проверки права записи. Пока работает только пробная `POST`.
+- Подтвердить, что пробная `POST` не пишет в историю доски.
+- Проверить пробную `POST` для админа YouTrack и для пользователя, которому права на доску выданы через `updateSharingSettings` или проектные роли.
