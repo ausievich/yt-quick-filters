@@ -1,0 +1,15 @@
+name = "yt-quick-filters"
+main = "src/index.ts"
+compatibility_date = "2025-01-01"
+
+# Create the database with `npx wrangler d1 create yt-quick-filters`
+# and paste the returned id here.
+[[d1_databases]]
+binding = "DB"
+database_name = "yt-quick-filters"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+
+[vars]
+# Comma-separated extra YouTrack hosts (self-hosted instances), e.g. "youtrack.example.com".
+# *.youtrack.cloud, *.myjetbrains.com and youtrack.jetbrains.com are always allowed.
+EXTRA_YOUTRACK_HOSTS = ""

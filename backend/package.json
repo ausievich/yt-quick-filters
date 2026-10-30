@@ -1,0 +1,21 @@
+{
+  "name": "yt-quick-filters-backend",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Cloudflare Worker that stores shared board filters for YouTrack Quick Filters.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:init:local": "wrangler d1 execute yt-quick-filters --local --file=schema.sql",
+    "db:init:remote": "wrangler d1 execute yt-quick-filters --remote --file=schema.sql",
+    "test": "vitest run",
+    "type-check": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^5.20261023.1",
+    "typescript": "^5.3.3",
+    "vitest": "^3.0.0",
+    "wrangler": "^4.0.0"
+  }
+}
