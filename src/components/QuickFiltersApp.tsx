@@ -1,12 +1,19 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useMemo, useRef } from 'react';
 import ReactDOM from 'react-dom';
-import { Filter } from '../types';
+import { Filter, FilterScope, SharedDocument, SharedFilter, SharedFilterInput } from '../types';
 import {
   StorageService,
   ALLOW_MULTIPLE_FILTERS_KEY,
   DEFAULT_ALLOW_MULTIPLE_FILTERS,
+  DEFAULT_SHARED_BACKEND_URL,
+  DEFAULT_SHARED_FILTERS_ENABLED,
+  SHARED_BACKEND_URL_KEY,
+  SHARED_FILTERS_ENABLED_KEY,
 } from '../services/storage';
 import { UtilsService } from '../services/utils';
+import { TokenManager } from '../services/tokenManager';
+import { YouTrackAPIClient } from '../services/youTrackAPIClient';
+import { SharedFiltersAPI, SharedFiltersError } from '../services/sharedFiltersAPI';
 import { YouTrackVersionService } from '../services/youTrackVersion';
 import { useQueryParams } from '../hooks/useQueryParams';
 import { FilterBar } from './FilterBar';
@@ -26,6 +33,7 @@ interface ContextMenuState {
   y: number;
   item: Filter | null;
   index: number;
+  scope: FilterScope;
 }
 
 interface ModalState {
@@ -34,7 +42,11 @@ interface ModalState {
   initialName?: string;
   initialQuery?: string;
   index?: number;
+  scope: FilterScope;
 }
+
+const toSharedInputs = (filters: SharedFilter[]): SharedFilterInput[] =>
+  filters.map(({ id, label, query }) => ({ id, label, query }));
 
 const reorderFilters = (filters: Filter[], from: number, to: number): Filter[] => {
   if (from < 0 || from >= filters.length || to < 0 || to >= filters.length) {
@@ -59,11 +71,21 @@ export const QuickFiltersApp: React.FC = () => {
     y: 0,
     item: null,
     index: -1,
+    scope: 'personal',
   });
   const [modal, setModal] = useState<ModalState>({
     isOpen: false,
     isEdit: false,
+    scope: 'personal',
   });
+  const [sharedEnabled, setSharedEnabled] = useState<boolean>(DEFAULT_SHARED_FILTERS_ENABLED);
+  const [sharedBackendUrl, setSharedBackendUrl] = useState<string>(DEFAULT_SHARED_BACKEND_URL);
+  const [sharedFilters, setSharedFilters] = useState<SharedFilter[]>([]);
+  const [sharedUnsynced, setSharedUnsynced] = useState(false);
+  const [canEditShared, setCanEditShared] = useState(false);
+  const sharedVersionRef = useRef(0);
+  // Whether the user can edit each board, asked once per board: the check is a write request.
+  const editChecksRef = useRef(new Map<string, boolean>());
 
   const storageService = StorageService.getInstance();
   const utilsService = UtilsService.getInstance();
@@ -75,6 +97,13 @@ export const QuickFiltersApp: React.FC = () => {
 
   // Use custom hook for working with query parameters
   const { query: currentQuery, pathname } = useQueryParams();
+
+  const { id: boardId } = storageService.getBoardInfo();
+  const sharedApi = useMemo(
+    () => (sharedEnabled && sharedBackendUrl ? new SharedFiltersAPI(sharedBackendUrl) : null),
+    [sharedEnabled, sharedBackendUrl],
+  );
+  const sharedActive = sharedApi !== null && boardId !== 'default';
 
   const loadFilters = useCallback(async () => {
     try {
@@ -119,21 +148,100 @@ export const QuickFiltersApp: React.FC = () => {
     loadFilters();
   }, [pathname, loadFilters]);
 
+  const applySharedDocument = useCallback(
+    (document: SharedDocument) => {
+      setSharedFilters(document.filters);
+      setSharedUnsynced(false);
+      sharedVersionRef.current = document.version;
+      const cacheKey = `${TokenManager.getInstance().getApiBaseUrlForCurrentDomain()}|${boardId}`;
+      void storageService.setSharedCache(cacheKey, document);
+    },
+    [storageService, boardId],
+  );
+
+  // Load the shared filters of the board: the cached copy first, then the backend.
+  useEffect(() => {
+    setCanEditShared(editChecksRef.current.get(boardId) ?? false);
+
+    if (!sharedApi || !sharedActive) {
+      setSharedFilters([]);
+      setSharedUnsynced(false);
+      sharedVersionRef.current = 0;
+      return;
+    }
+
+    let cancelled = false;
+    const cacheKey = `${TokenManager.getInstance().getApiBaseUrlForCurrentDomain()}|${boardId}`;
+
+    void (async () => {
+      const cached = await storageService.getSharedCache(cacheKey);
+      if (cancelled) return;
+      setSharedFilters(cached?.filters ?? []);
+      sharedVersionRef.current = cached?.version ?? 0;
+
+      try {
+        const document = await sharedApi.fetchFilters(boardId);
+        if (!cancelled) applySharedDocument(document);
+      } catch (error) {
+        if (cancelled) return;
+        if (error instanceof SharedFiltersError && (error.status === 401 || error.status === 403)) {
+          // No access to the board: do not keep showing its cached shared filters.
+          setSharedFilters([]);
+          setSharedUnsynced(false);
+          sharedVersionRef.current = 0;
+          return;
+        }
+        console.warn('Failed to load shared filters:', error);
+        setSharedUnsynced(true);
+      }
+    })();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [sharedApi, sharedActive, boardId, pathname, storageService, applySharedDocument]);
+
+  const ensureCanEditShared = useCallback(async () => {
+    if (!sharedActive) return;
+
+    const known = editChecksRef.current.get(boardId);
+    if (known !== undefined) {
+      setCanEditShared(known);
+      return;
+    }
+
+    const result = await YouTrackAPIClient.getInstance().canEditBoard(boardId);
+    editChecksRef.current.set(boardId, result);
+    setCanEditShared(result);
+  }, [sharedActive, boardId]);
+
   useEffect(() => {
     setOptimisticQuery(null);
   }, [currentQuery]);
 
-  // Follow the setting, including changes made from the popup while the board is open.
+  // Follow the settings, including changes made from the popup while the board is open.
   useEffect(() => {
     void storageService.getAllowMultipleFilters().then(setAllowMultipleFilters);
+    void storageService.getSharedFiltersEnabled().then(setSharedEnabled);
+    void storageService.getSharedBackendUrl().then(setSharedBackendUrl);
 
     const handleStorageChange = (
       changes: Record<string, chrome.storage.StorageChange>,
       areaName: string,
     ) => {
-      const change = changes[ALLOW_MULTIPLE_FILTERS_KEY];
-      if (areaName === 'sync' && change) {
-        setAllowMultipleFilters(change.newValue ?? DEFAULT_ALLOW_MULTIPLE_FILTERS);
+      if (areaName !== 'sync') return;
+
+      const multipleChange = changes[ALLOW_MULTIPLE_FILTERS_KEY];
+      if (multipleChange) {
+        setAllowMultipleFilters(multipleChange.newValue ?? DEFAULT_ALLOW_MULTIPLE_FILTERS);
+      }
+      const enabledChange = changes[SHARED_FILTERS_ENABLED_KEY];
+      if (enabledChange) {
+        setSharedEnabled(enabledChange.newValue ?? DEFAULT_SHARED_FILTERS_ENABLED);
+      }
+      const urlChange = changes[SHARED_BACKEND_URL_KEY];
+      if (urlChange) {
+        setSharedBackendUrl(urlChange.newValue ?? DEFAULT_SHARED_BACKEND_URL);
       }
     };
 
@@ -174,23 +282,42 @@ export const QuickFiltersApp: React.FC = () => {
   );
 
   const handleAddFilter = useCallback(() => {
+    void ensureCanEditShared();
     setModal({
       isOpen: true,
       isEdit: false,
+      scope: 'personal',
     });
-  }, []);
+  }, [ensureCanEditShared]);
 
-  const handleContextMenu = useCallback((e: React.MouseEvent, item: Filter, index: number) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setContextMenu({
-      isOpen: true,
-      x: e.clientX,
-      y: e.clientY,
-      item,
-      index,
-    });
-  }, []);
+  const openContextMenu = useCallback(
+    (e: React.MouseEvent, item: Filter, index: number, scope: FilterScope) => {
+      e.preventDefault();
+      e.stopPropagation();
+      void ensureCanEditShared();
+      setContextMenu({
+        isOpen: true,
+        x: e.clientX,
+        y: e.clientY,
+        item,
+        index,
+        scope,
+      });
+    },
+    [ensureCanEditShared],
+  );
+
+  const handleContextMenu = useCallback(
+    (e: React.MouseEvent, item: Filter, index: number) =>
+      openContextMenu(e, item, index, 'personal'),
+    [openContextMenu],
+  );
+
+  const handleSharedContextMenu = useCallback(
+    (e: React.MouseEvent, item: SharedFilter, index: number) =>
+      openContextMenu(e, item, index, 'shared'),
+    [openContextMenu],
+  );
 
   const closeContextMenu = useCallback(() => {
     setContextMenu({
@@ -199,6 +326,7 @@ export const QuickFiltersApp: React.FC = () => {
       y: 0,
       item: null,
       index: -1,
+      scope: 'personal',
     });
   }, []);
 
@@ -211,9 +339,70 @@ export const QuickFiltersApp: React.FC = () => {
         initialName: item.label,
         initialQuery: item.query,
         index,
+        scope: contextMenu.scope,
       });
     },
-    [closeContextMenu],
+    [closeContextMenu, contextMenu.scope],
+  );
+
+  // Saves the whole shared list. A stale version (409) refreshes it and asks to retry.
+  const saveSharedFilters = useCallback(
+    async (inputs: SharedFilterInput[]): Promise<boolean> => {
+      if (!sharedApi) return false;
+
+      try {
+        applySharedDocument(await sharedApi.saveFilters(boardId, inputs, sharedVersionRef.current));
+        return true;
+      } catch (error) {
+        if (error instanceof SharedFiltersError && error.latest) {
+          applySharedDocument(error.latest);
+          window.alert(
+            'The shared filters were changed by someone else and have been refreshed. Please try again.',
+          );
+        } else if (error instanceof SharedFiltersError && error.status === 403) {
+          editChecksRef.current.set(boardId, false);
+          setCanEditShared(false);
+          window.alert("You can't change shared filters on this board.");
+        } else {
+          console.error('Failed to save shared filters:', error);
+          window.alert('Could not save the shared filters. Check the connection and try again.');
+        }
+        return false;
+      }
+    },
+    [sharedApi, boardId, applySharedDocument],
+  );
+
+  const handleMakeShared = useCallback(
+    async (item: Filter, index: number) => {
+      closeContextMenu();
+      const saved = await saveSharedFilters([
+        ...toSharedInputs(sharedFilters),
+        { label: item.label, query: item.query },
+      ]);
+      if (!saved) return;
+
+      try {
+        await storageService.deleteFilter(index);
+        await loadFilters();
+      } catch (error) {
+        console.error('Failed to remove the personal copy:', error);
+      }
+    },
+    [closeContextMenu, saveSharedFilters, sharedFilters, storageService, loadFilters],
+  );
+
+  const handleMakePersonal = useCallback(
+    async (item: Filter) => {
+      closeContextMenu();
+      try {
+        await storageService.addFilter({ label: item.label, query: item.query });
+        await loadFilters();
+      } catch (error) {
+        console.error('Failed to copy the shared filter:', error);
+      }
+    },
+    [closeContextMenu, storageService, loadFilters],
   );
 
   const handleDuplicateFilter = useCallback(
@@ -233,6 +422,11 @@ export const QuickFiltersApp: React.FC = () => {
   const handleDeleteFilter = useCallback(
     async (index: number) => {
       closeContextMenu();
+      if (contextMenu.scope === 'shared') {
+        await saveSharedFilters(toSharedInputs(sharedFilters).filter((_, i) => i !== index));
+        return;
+      }
+
       try {
         await storageService.deleteFilter(index);
         trackEvent('filter_deleted', { board_filter_count: Math.max(filters.length - 1, 0) });
@@ -241,7 +435,15 @@ export const QuickFiltersApp: React.FC = () => {
         console.error('Failed to delete filter:', error);
       }
     },
-    [closeContextMenu, storageService, loadFilters, filters.length],
+    [
+      closeContextMenu,
+      contextMenu.scope,
+      saveSharedFilters,
+      sharedFilters,
+      storageService,
+      loadFilters,
+      filters.length,
+    ],
   );
 
   const handleReorderFilter = useCallback(
@@ -263,61 +465,82 @@ export const QuickFiltersApp: React.FC = () => {
     setModal({
       isOpen: false,
       isEdit: false,
+      scope: 'personal',
     });
   }, []);
 
   const handleModalSave = useCallback(
-    async (name: string, query: string, index?: number) => {
+    async (name: string, query: string, scope: FilterScope, index?: number) => {
       try {
-        if (modal.isEdit && typeof index === 'number') {
-          await storageService.updateFilter(index, { label: name, query });
-          trackEvent('filter_edited');
+        const isEdit = modal.isEdit && typeof index === 'number';
+
+        if (scope === 'shared') {
+          const current = toSharedInputs(sharedFilters);
+          const saved = await saveSharedFilters(
+            isEdit
+              ? current.map((filter, i) =>
+                  i === index ? { ...filter, label: name, query } : filter,
+                )
+              : [...current, { label: name, query }],
+          );
+          if (!saved) return;
         } else {
-          await storageService.addFilter({ label: name, query });
-          trackEvent('filter_created', { board_filter_count: filters.length + 1 });
+          if (isEdit) {
+            await storageService.updateFilter(index, { label: name, query });
+            trackEvent('filter_edited');
+          } else {
+            await storageService.addFilter({ label: name, query });
+            trackEvent('filter_created', { board_filter_count: filters.length + 1 });
+          }
+          await loadFilters();
         }
-        await loadFilters();
         handleModalClose();
       } catch (error) {
         console.error('Failed to save filter:', error);
       }
     },
-    [modal.isEdit, storageService, loadFilters, handleModalClose, filters.length],
+    [
+      modal.isEdit,
+      sharedFilters,
+      saveSharedFilters,
+      storageService,
+      loadFilters,
+      handleModalClose,
+      filters.length,
+    ],
   );
 
   // With the setting off, preserve the original one-active-filter behaviour.
-  const singleActiveFilterIndex = filters.findIndex(
-    (filter) => normalizeQuery(filter.query) === normalizeQuery(effectiveQuery),
+  const getActiveIndices = (list: Filter[]): Set<number> => {
+    if (allowMultipleFilters) return getActiveFilterIndices(list, effectiveQuery);
+
+    const singleIndex = list.findIndex(
+      (filter) => normalizeQuery(filter.query) === normalizeQuery(effectiveQuery),
+    );
+    return new Set(singleIndex >= 0 ? [singleIndex] : []);
+  };
+  const activeFilterIndices = getActiveIndices(filters);
+  const activeSharedIndices = getActiveIndices(sharedFilters);
+
+  const filterBar = (
+    <FilterBar
+      filters={filters}
+      activeFilterIndices={activeFilterIndices}
+      sharedFilters={sharedFilters}
+      activeSharedIndices={activeSharedIndices}
+      sharedUnsynced={sharedUnsynced}
+      onFilterClick={handleFilterClick}
+      onAddFilter={handleAddFilter}
+      onContextMenu={handleContextMenu}
+      onSharedContextMenu={handleSharedContextMenu}
+      onReorder={handleReorderFilter}
+    />
   );
-  const activeFilterIndices = allowMultipleFilters
-    ? getActiveFilterIndices(filters, effectiveQuery)
-    : new Set(singleActiveFilterIndex >= 0 ? [singleActiveFilterIndex] : []);
 
   return (
     <>
       {/* Render FilterBar */}
-      {portalTarget ? (
-        ReactDOM.createPortal(
-          <FilterBar
-            filters={filters}
-            activeFilterIndices={activeFilterIndices}
-            onFilterClick={handleFilterClick}
-            onAddFilter={handleAddFilter}
-            onContextMenu={handleContextMenu}
-            onReorder={handleReorderFilter}
-          />,
-          portalTarget,
-        )
-      ) : (
-        <FilterBar
-          filters={filters}
-          activeFilterIndices={activeFilterIndices}
-          onFilterClick={handleFilterClick}
-          onAddFilter={handleAddFilter}
-          onContextMenu={handleContextMenu}
-          onReorder={handleReorderFilter}
-        />
-      )}
+      {portalTarget ? ReactDOM.createPortal(filterBar, portalTarget) : filterBar}
 
       {/* Render context menu and modal in document.body for proper layering */}
       {contextMenu.isOpen &&
@@ -328,8 +551,13 @@ export const QuickFiltersApp: React.FC = () => {
             y={contextMenu.y}
             item={contextMenu.item}
             index={contextMenu.index}
+            scope={contextMenu.scope}
+            canEditShared={canEditShared}
+            sharedEnabled={sharedActive}
             onEdit={handleEditFilter}
             onDuplicate={handleDuplicateFilter}
+            onMakeShared={handleMakeShared}
+            onMakePersonal={handleMakePersonal}
             onDelete={handleDeleteFilter}
             onClose={closeContextMenu}
           />,
@@ -344,6 +572,8 @@ export const QuickFiltersApp: React.FC = () => {
             initialName={modal.initialName}
             initialQuery={modal.initialQuery}
             index={modal.index}
+            scope={modal.scope}
+            sharedAvailable={sharedActive && canEditShared}
             onClose={handleModalClose}
             onSave={handleModalSave}
           />,

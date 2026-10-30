@@ -117,6 +117,35 @@ export class YouTrackAPIClient {
   }
 
   /**
+   * Whether the current user can edit the board. YouTrack has no "can edit" field, so this
+   * sends an empty update: 200 for users who can edit the board, 403 for everyone else, and
+   * nothing changes. It is a write request, so call it only when the answer is needed.
+   */
+  public async canEditBoard(boardId: string): Promise<boolean> {
+    try {
+      await this.tokenManager.hasValidToken();
+      const token = this.tokenManager.getTokenForCurrentDomain();
+      if (!token) return false;
+
+      const baseUrl = this.tokenManager.getApiBaseUrlForCurrentDomain();
+      const response = await fetch(`${baseUrl}/api/agiles/${boardId}?fields=id`, {
+        method: 'POST',
+        headers: {
+          Accept: 'application/json',
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        credentials: 'include',
+        body: '{}',
+      });
+      return response.ok;
+    } catch (error) {
+      console.warn('⚠️ Failed to check board edit access:', error);
+      return false;
+    }
+  }
+
+  /**
    * Fetch issue data
    */
   public async fetchIssue(issueId: string): Promise<IssueInfo | null> {

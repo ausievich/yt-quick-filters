@@ -1,4 +1,11 @@
-import { Filter, StorageData, BoardInfo, ColorTheme, DaysInStatusSettings } from '../types';
+import {
+  Filter,
+  StorageData,
+  BoardInfo,
+  ColorTheme,
+  DaysInStatusSettings,
+  SharedDocument,
+} from '../types';
 
 const KEY_PREFIX = 'ytQuickFilters_';
 const DEFAULT_FILTERS: Filter[] = [{ label: 'My Tasks', query: 'Assignee: me' }];
@@ -8,6 +15,12 @@ export const DEFAULT_THRESHOLD_RED = 60;
 export const DEFAULT_COLOR_THEME: ColorTheme = 'ring';
 export const DEFAULT_ALLOW_MULTIPLE_FILTERS = false;
 export const ALLOW_MULTIPLE_FILTERS_KEY = 'ytqf_allowMultipleFilters';
+export const SHARED_FILTERS_ENABLED_KEY = 'ytqf_sharedFiltersEnabled';
+export const DEFAULT_SHARED_FILTERS_ENABLED = false;
+export const SHARED_BACKEND_URL_KEY = 'ytqf_sharedBackendUrl';
+// Filled in once the backend is deployed. Until then the URL is set in the popup.
+export const DEFAULT_SHARED_BACKEND_URL = '';
+const SHARED_CACHE_PREFIX = 'ytqf_sharedCache_';
 
 export class StorageService {
   private static instance: StorageService;
@@ -137,6 +150,34 @@ export class StorageService {
 
   public async setAllowMultipleFilters(enabled: boolean): Promise<void> {
     return this.setStorageValue(ALLOW_MULTIPLE_FILTERS_KEY, enabled);
+  }
+
+  public async getSharedFiltersEnabled(): Promise<boolean> {
+    return this.getStorageValue(SHARED_FILTERS_ENABLED_KEY, DEFAULT_SHARED_FILTERS_ENABLED);
+  }
+
+  public async setSharedFiltersEnabled(enabled: boolean): Promise<void> {
+    return this.setStorageValue(SHARED_FILTERS_ENABLED_KEY, enabled);
+  }
+
+  public async getSharedBackendUrl(): Promise<string> {
+    return this.getStorageValue(SHARED_BACKEND_URL_KEY, DEFAULT_SHARED_BACKEND_URL);
+  }
+
+  public async setSharedBackendUrl(url: string): Promise<void> {
+    return this.setStorageValue(SHARED_BACKEND_URL_KEY, url);
+  }
+
+  // Last shared filters received from the backend, shown when it cannot be reached.
+  // Kept in local storage: it is a per-device copy and is not worth syncing.
+  public async getSharedCache(cacheKey: string): Promise<SharedDocument | null> {
+    const key = SHARED_CACHE_PREFIX + cacheKey;
+    const data = await chrome.storage.local.get(key);
+    return (data[key] as SharedDocument | undefined) ?? null;
+  }
+
+  public async setSharedCache(cacheKey: string, document: SharedDocument): Promise<void> {
+    await chrome.storage.local.set({ [SHARED_CACHE_PREFIX + cacheKey]: document });
   }
 
   public async getHideCreatedTag(): Promise<boolean> {

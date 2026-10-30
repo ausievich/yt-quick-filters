@@ -25,6 +25,9 @@ export const usePopupSettings = () => {
   const [lastUserYellowValue, setLastUserYellowValue] = useState(DEFAULT_THRESHOLD_YELLOW);
   const [lastUserRedValue, setLastUserRedValue] = useState(DEFAULT_THRESHOLD_RED);
   const [createdTagColored, setCreatedTagColored] = useState(false);
+  const [sharedFiltersEnabled, setSharedFiltersEnabled] = useState(false);
+  const [sharedBackendUrlInput, setSharedBackendUrlInput] = useState('');
+  const [savedSharedBackendUrl, setSavedSharedBackendUrl] = useState('');
   const [isLoading, setIsLoading] = useState(true);
 
   const notifyContentScript = useCallback(async (message: Partial<DaysInStatusSettings>) => {
@@ -52,6 +55,8 @@ export const usePopupSettings = () => {
         const thresholdYellowValue = await storageService.getDaysInStatusThresholdYellow();
         const thresholdRedValue = await storageService.getDaysInStatusThresholdRed();
         const createdTagColoredValue = await storageService.getCreatedTagColored();
+        const sharedFiltersEnabledValue = await storageService.getSharedFiltersEnabled();
+        const sharedBackendUrlValue = await storageService.getSharedBackendUrl();
         const normalizedYellow =
           thresholdYellowValue > 0 ? thresholdYellowValue : DEFAULT_THRESHOLD_YELLOW;
         const normalizedRed = thresholdRedValue > 0 ? thresholdRedValue : DEFAULT_THRESHOLD_RED;
@@ -71,6 +76,9 @@ export const usePopupSettings = () => {
         setLastUserYellowValue(normalizedYellow);
         setLastUserRedValue(normalizedRed);
         setCreatedTagColored(createdTagColoredValue);
+        setSharedFiltersEnabled(sharedFiltersEnabledValue);
+        setSharedBackendUrlInput(sharedBackendUrlValue);
+        setSavedSharedBackendUrl(sharedBackendUrlValue);
       } catch (error) {
         console.error('Failed to load settings:', error);
       } finally {
@@ -131,6 +139,28 @@ export const usePopupSettings = () => {
     },
     [storageService],
   );
+
+  const handleSharedFiltersEnabledChange = useCallback(
+    async (event: React.ChangeEvent<HTMLInputElement>) => {
+      const value = event.target.checked;
+      setSharedFiltersEnabled(value);
+      await storageService.setSharedFiltersEnabled(value);
+    },
+    [storageService],
+  );
+
+  const handleSharedBackendUrlBlur = useCallback(async () => {
+    const url = sharedBackendUrlInput.trim().replace(/\/+$/, '');
+    // Anything that is not an http(s) URL falls back to the last saved value.
+    const valid = url === '' || /^https?:\/\/\S+$/.test(url);
+    const valueToCommit = valid ? url : savedSharedBackendUrl;
+
+    setSharedBackendUrlInput(valueToCommit);
+    if (valueToCommit !== savedSharedBackendUrl) {
+      setSavedSharedBackendUrl(valueToCommit);
+      await storageService.setSharedBackendUrl(valueToCommit);
+    }
+  }, [sharedBackendUrlInput, savedSharedBackendUrl, storageService]);
 
   const handleCreatedTagColoredChange = useCallback(
     async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -244,6 +274,8 @@ export const usePopupSettings = () => {
     handleColorThemeChange,
     handleCreatedTagColoredChange,
     handleShowDaysInStatusButtonChange,
+    handleSharedBackendUrlBlur,
+    handleSharedFiltersEnabledChange,
     handleShowCreatedChange,
     handleThresholdRedBlur,
     handleThresholdRedChange,
@@ -252,6 +284,9 @@ export const usePopupSettings = () => {
     isLoading,
     lastUserRedValue,
     lastUserYellowValue,
+    setSharedBackendUrlInput,
+    sharedBackendUrlInput,
+    sharedFiltersEnabled,
     showCreated,
     showDaysInStatusButton,
     thresholdRedInput,

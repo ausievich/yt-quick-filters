@@ -123,3 +123,19 @@ div.yt-agile-board__top-bar #ytqf-filter-container #ytqf-bar {
   position: relative;
   z-index: 1;
 }
+
+/* Shared filters: marked with an icon, not draggable, dimmed while out of sync. */
+#ytqf-bar .ytqf-shared {
+  gap: 5px;
+}
+
+#ytqf-bar .ytqf-shared .ytqf-shared-icon {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  opacity: 0.7;
+}
+
+#ytqf-bar .ytqf-shared.unsynced {
+  opacity: 0.6;
+}

@@ -7,8 +7,13 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   y,
   item,
   index,
+  scope,
+  canEditShared,
+  sharedEnabled,
   onEdit,
   onDuplicate,
+  onMakeShared,
+  onMakePersonal,
   onDelete,
   onClose,
 }) => {
@@ -68,39 +73,37 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
     }
   }, [x, y]);
 
+  const isShared = scope === 'shared';
+  const canEdit = !isShared || canEditShared;
+
+  const renderItem = (label: string, action: () => void, danger = false) => (
+    <div
+      className={`mi${danger ? ' danger' : ''}`}
+      onClick={(e) => {
+        e.stopPropagation();
+        action();
+      }}
+    >
+      {label}
+    </div>
+  );
+
   return (
     <div ref={menuRef} id="ytqf-menu">
-      <div
-        className="mi"
-        onClick={(e) => {
-          e.stopPropagation();
-          onEdit(item, index);
-        }}
-      >
-        Edit
-      </div>
+      {canEdit && renderItem('Edit', () => onEdit(item, index))}
+      {!isShared && renderItem('Duplicate', () => onDuplicate(item, index))}
+      {!isShared &&
+        sharedEnabled &&
+        canEditShared &&
+        renderItem('Make shared', () => onMakeShared(item, index))}
+      {isShared && renderItem('Make personal', () => onMakePersonal(item, index))}
 
-      <div
-        className="mi"
-        onClick={(e) => {
-          e.stopPropagation();
-          onDuplicate(item, index);
-        }}
-      >
-        Duplicate
-      </div>
-
-      <div className="sep"></div>
-
-      <div
-        className="mi danger"
-        onClick={(e) => {
-          e.stopPropagation();
-          onDelete(index);
-        }}
-      >
-        Delete
-      </div>
+      {canEdit && (
+        <>
+          <div className="sep"></div>
+          {renderItem('Delete', () => onDelete(index), true)}
+        </>
+      )}
     </div>
   );
 };

@@ -657,3 +657,17 @@
   flex-shrink: 0;
   margin: 0 2px;
 }
+
+.popup-shared-backend {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.popup-shared-note {
+  margin: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: rgb(108, 112, 126);
+}
