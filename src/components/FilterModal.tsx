@@ -82,35 +82,6 @@ export const FilterModal: React.FC<ModalProps> = ({
           <div className="hdr">{title}</div>
 
           <div className="body">
-            {showScopeSwitch && (
-              <>
-                <label>Visibility</label>
-                <div className="ytqf-scope" role="group" aria-label="Filter visibility">
-                  <button
-                    type="button"
-                    id="ytqf-scope-personal"
-                    className={selectedScope === 'personal' ? 'active' : ''}
-                    onClick={() => setSelectedScope('personal')}
-                  >
-                    Personal
-                  </button>
-                  <button
-                    type="button"
-                    id="ytqf-scope-shared"
-                    className={selectedScope === 'shared' ? 'active' : ''}
-                    onClick={() => setSelectedScope('shared')}
-                  >
-                    Shared
-                  </button>
-                </div>
-                <div className="ytqf-scope-hint">
-                  {selectedScope === 'shared'
-                    ? 'Visible to everyone who can open this board and has the extension.'
-                    : 'Only you see this filter.'}
-                </div>
-              </>
-            )}
-
             <label>Name</label>
             <input
               ref={nameInputRef}
@@ -133,6 +104,35 @@ export const FilterModal: React.FC<ModalProps> = ({
               onKeyDown={handleInputKeyDown}
               className={query.trim() === '' ? 'error' : ''}
             />
+
+            {showScopeSwitch && (
+              <div className="ytqf-shared-setting">
+                <label className="ytqf-toggle">
+                  <input
+                    type="checkbox"
+                    id="ytqf-scope-shared"
+                    checked={selectedScope === 'shared'}
+                    onChange={(e) => setSelectedScope(e.target.checked ? 'shared' : 'personal')}
+                  />
+                  <span className="ytqf-toggle-switch"></span>
+                  <span className="ytqf-toggle-text">Shared</span>
+                </label>
+                <span
+                  className="ytqf-help-trigger"
+                  role="img"
+                  tabIndex={0}
+                  aria-label="More information about shared filters"
+                  aria-describedby="ytqf-shared-help"
+                >
+                  <span aria-hidden="true" className="ytqf-help-icon">
+                    ?
+                  </span>
+                </span>
+                <span id="ytqf-shared-help" role="tooltip" className="ytqf-help-tooltip">
+                  Visible to everyone on the board who has this extension.
+                </span>
+              </div>
+            )}
           </div>
 
           <div className="f">
