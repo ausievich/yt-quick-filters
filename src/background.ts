@@ -6,6 +6,8 @@ import {
 } from './services/analytics';
 import { DEFAULT_ALLOW_MULTIPLE_FILTERS, DEFAULT_COLOR_THEME } from './services/storage';
 
+declare const __YTQF_ANALYTICS_ENABLED__: boolean;
+
 // PostHog project API key (a public write-only key). Leave empty to disable sending.
 const POSTHOG_API_KEY = 'phc_pgvSJmRAXvPDE4fkv4cbLuJFsjWd9BW3tso8PUrrxchj';
 const POSTHOG_CAPTURE_URL = 'https://eu.i.posthog.com/capture/';
@@ -52,7 +54,7 @@ const isAnalyticsAllowed = async (): Promise<boolean> => {
 };
 
 const sendEvent = async (event: string, properties: AnalyticsProperties): Promise<void> => {
-  if (!POSTHOG_API_KEY || !(await isAnalyticsAllowed())) return;
+  if (!__YTQF_ANALYTICS_ENABLED__ || !POSTHOG_API_KEY || !(await isAnalyticsAllowed())) return;
 
   const body = {
     api_key: POSTHOG_API_KEY,
@@ -86,7 +88,7 @@ chrome.runtime.onMessage.addListener((message: Partial<AnalyticsMessage> | undef
 
 // Current settings, sent at most once a day, so we see what people have set and not only what they click.
 const sendSettingsSnapshotIfDue = async (): Promise<void> => {
-  if (!POSTHOG_API_KEY || !(await isAnalyticsAllowed())) return;
+  if (!__YTQF_ANALYTICS_ENABLED__ || !POSTHOG_API_KEY || !(await isAnalyticsAllowed())) return;
 
   const { [SNAPSHOT_SENT_AT_KEY]: sentAt } = await chrome.storage.local.get(SNAPSHOT_SENT_AT_KEY);
   if (typeof sentAt === 'number' && Date.now() - sentAt < SNAPSHOT_INTERVAL_MS) return;
