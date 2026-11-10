@@ -1,6 +1,6 @@
 {
   "name": "yt-quick-filters",
-  "version": "2.6.1",
+  "version": "2.7.0",
   "description": "Add quick filter buttons to YouTrack Agile Boards.",
   "scripts": {
     "build": "webpack",
