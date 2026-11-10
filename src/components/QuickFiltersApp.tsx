@@ -71,6 +71,8 @@ const getCopyLabel = (base: string, filters: Filter[]): string => {
   return copyLabel;
 };
 
+type SharedSaveResult = 'saved' | 'conflict' | 'failed';
+
 export const QuickFiltersApp: React.FC = () => {
   const [filters, setFilters] = useState<Filter[]>([]);
   const [optimisticQuery, setOptimisticQuery] = useState<string | null>(null);
@@ -226,6 +228,13 @@ export const QuickFiltersApp: React.FC = () => {
     setCanEditShared(result);
   }, [sharedActive, boardId]);
 
+  // Reordering needs the same board-edit permission as editing and deleting.
+  // Check it as soon as shared filters are available, rather than waiting for a
+  // context menu or the Add filter button to be opened first.
+  useEffect(() => {
+    void ensureCanEditShared();
+  }, [ensureCanEditShared]);
+
   useEffect(() => {
     setOptimisticQuery(null);
   }, [currentQuery]);
@@ -353,18 +362,19 @@ export const QuickFiltersApp: React.FC = () => {
 
   // Saves the whole shared list. A stale version (409) refreshes it and asks to retry.
   const saveSharedFilters = useCallback(
-    async (inputs: SharedFilterInput[]): Promise<boolean> => {
-      if (!sharedApi) return false;
+    async (inputs: SharedFilterInput[]): Promise<SharedSaveResult> => {
+      if (!sharedApi) return 'failed';
 
       try {
         applySharedDocument(await sharedApi.saveFilters(boardId, inputs, sharedVersionRef.current));
-        return true;
+        return 'saved';
       } catch (error) {
         if (error instanceof SharedFiltersError && error.latest) {
           applySharedDocument(error.latest);
           window.alert(
             'The shared filters were changed by someone else and have been refreshed. Please try again.',
           );
+          return 'conflict';
         } else if (error instanceof SharedFiltersError && error.status === 403) {
           editChecksRef.current.set(boardId, false);
           setCanEditShared(false);
@@ -373,7 +383,7 @@ export const QuickFiltersApp: React.FC = () => {
           console.error('Failed to save shared filters:', error);
           window.alert('Could not save the shared filters. Check the connection and try again.');
         }
-        return false;
+        return 'failed';
       }
     },
     [sharedApi, boardId, applySharedDocument],
@@ -458,7 +468,12 @@ export const QuickFiltersApp: React.FC = () => {
     async (from: number, to: number) => {
       if (!canEditShared) return;
 
-      await saveSharedFilters(toSharedInputs(reorderFilters(sharedFilters, from, to)));
+      const previousFilters = sharedFilters;
+      const reorderedFilters = reorderFilters(previousFilters, from, to);
+      setSharedFilters(reorderedFilters);
+
+      const result = await saveSharedFilters(toSharedInputs(reorderedFilters));
+      if (result === 'failed') setSharedFilters(previousFilters);
     },
     [canEditShared, saveSharedFilters, sharedFilters],
   );
@@ -478,11 +493,11 @@ export const QuickFiltersApp: React.FC = () => {
         const changesScope = isEdit && scope !== modal.scope;
 
         if (changesScope && scope === 'shared') {
-          const saved = await saveSharedFilters([
+          const result = await saveSharedFilters([
             ...toSharedInputs(sharedFilters),
             { label: name, query },
           ]);
-          if (!saved) return;
+          if (result !== 'saved') return;
 
           await storageService.deleteFilter(index);
           await loadFilters();
@@ -490,24 +505,24 @@ export const QuickFiltersApp: React.FC = () => {
           // Keep a local copy first: an unsuccessful backend save must not make
           // the shared filter disappear for the user.
           await storageService.addFilter({ label: name, query });
-          const saved = await saveSharedFilters(
+          const result = await saveSharedFilters(
             toSharedInputs(sharedFilters).filter((_, sharedIndex) => sharedIndex !== index),
           );
-          if (!saved) {
+          if (result !== 'saved') {
             await loadFilters();
             return;
           }
           await loadFilters();
         } else if (scope === 'shared') {
           const current = toSharedInputs(sharedFilters);
-          const saved = await saveSharedFilters(
+          const result = await saveSharedFilters(
             isEdit
               ? current.map((filter, i) =>
                   i === index ? { ...filter, label: name, query } : filter,
                 )
               : [...current, { label: name, query }],
           );
-          if (!saved) return;
+          if (result !== 'saved') return;
         } else {
           if (isEdit) {
             await storageService.updateFilter(index, { label: name, query });
