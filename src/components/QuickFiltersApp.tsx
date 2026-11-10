@@ -47,7 +47,7 @@ interface ModalState {
 const toSharedInputs = (filters: SharedFilter[]): SharedFilterInput[] =>
   filters.map(({ id, label, query }) => ({ id, label, query }));
 
-const reorderFilters = (filters: Filter[], from: number, to: number): Filter[] => {
+const reorderFilters = <T extends Filter>(filters: T[], from: number, to: number): T[] => {
   if (from < 0 || from >= filters.length || to < 0 || to >= filters.length) {
     return filters;
   }
@@ -56,6 +56,19 @@ const reorderFilters = (filters: Filter[], from: number, to: number): Filter[] =
   const [movedFilter] = reorderedFilters.splice(from, 1);
   reorderedFilters.splice(to, 0, movedFilter);
   return reorderedFilters;
+};
+
+const getCopyLabel = (base: string, filters: Filter[]): string => {
+  const labels = new Set(filters.map((filter) => filter.label));
+  let copyLabel = `${base} (copy)`;
+  let suffix = 2;
+
+  while (labels.has(copyLabel)) {
+    copyLabel = `${base} (copy ${suffix})`;
+    suffix++;
+  }
+
+  return copyLabel;
 };
 
 export const QuickFiltersApp: React.FC = () => {
@@ -366,42 +379,21 @@ export const QuickFiltersApp: React.FC = () => {
     [sharedApi, boardId, applySharedDocument],
   );
 
-  const handleMakeShared = useCallback(
-    async (item: Filter, index: number) => {
-      closeContextMenu();
-      const saved = await saveSharedFilters([
-        ...toSharedInputs(sharedFilters),
-        { label: item.label, query: item.query },
-      ]);
-      if (!saved) return;
-
-      try {
-        await storageService.deleteFilter(index);
-        await loadFilters();
-      } catch (error) {
-        console.error('Failed to remove the personal copy:', error);
-      }
-    },
-    [closeContextMenu, saveSharedFilters, sharedFilters, storageService, loadFilters],
-  );
-
-  const handleMakePersonal = useCallback(
-    async (item: Filter) => {
-      closeContextMenu();
-      try {
-        await storageService.addFilter({ label: item.label, query: item.query });
-        await loadFilters();
-      } catch (error) {
-        console.error('Failed to copy the shared filter:', error);
-      }
-    },
-    [closeContextMenu, storageService, loadFilters],
-  );
-
   const handleDuplicateFilter = useCallback(
     async (item: Filter, index: number) => {
       closeContextMenu();
       try {
+        if (contextMenu.scope === 'shared') {
+          const copy = {
+            label: getCopyLabel(item.label, sharedFilters),
+            query: item.query,
+          };
+          const next = toSharedInputs(sharedFilters);
+          next.splice(index + 1, 0, copy);
+          await saveSharedFilters(next);
+          return;
+        }
+
         await storageService.duplicateFilter(index);
         trackEvent('filter_duplicated', { board_filter_count: filters.length + 1 });
         await loadFilters();
@@ -409,7 +401,15 @@ export const QuickFiltersApp: React.FC = () => {
         console.error('Failed to duplicate filter:', error);
       }
     },
-    [closeContextMenu, storageService, loadFilters, filters.length],
+    [
+      closeContextMenu,
+      contextMenu.scope,
+      sharedFilters,
+      saveSharedFilters,
+      storageService,
+      loadFilters,
+      filters.length,
+    ],
   );
 
   const handleDeleteFilter = useCallback(
@@ -454,6 +454,15 @@ export const QuickFiltersApp: React.FC = () => {
     [storageService, loadFilters],
   );
 
+  const handleReorderSharedFilter = useCallback(
+    async (from: number, to: number) => {
+      if (!canEditShared) return;
+
+      await saveSharedFilters(toSharedInputs(reorderFilters(sharedFilters, from, to)));
+    },
+    [canEditShared, saveSharedFilters, sharedFilters],
+  );
+
   const handleModalClose = useCallback(() => {
     setModal({
       isOpen: false,
@@ -466,8 +475,30 @@ export const QuickFiltersApp: React.FC = () => {
     async (name: string, query: string, scope: FilterScope, index?: number) => {
       try {
         const isEdit = modal.isEdit && typeof index === 'number';
+        const changesScope = isEdit && scope !== modal.scope;
 
-        if (scope === 'shared') {
+        if (changesScope && scope === 'shared') {
+          const saved = await saveSharedFilters([
+            ...toSharedInputs(sharedFilters),
+            { label: name, query },
+          ]);
+          if (!saved) return;
+
+          await storageService.deleteFilter(index);
+          await loadFilters();
+        } else if (changesScope) {
+          // Keep a local copy first: an unsuccessful backend save must not make
+          // the shared filter disappear for the user.
+          await storageService.addFilter({ label: name, query });
+          const saved = await saveSharedFilters(
+            toSharedInputs(sharedFilters).filter((_, sharedIndex) => sharedIndex !== index),
+          );
+          if (!saved) {
+            await loadFilters();
+            return;
+          }
+          await loadFilters();
+        } else if (scope === 'shared') {
           const current = toSharedInputs(sharedFilters);
           const saved = await saveSharedFilters(
             isEdit
@@ -494,6 +525,7 @@ export const QuickFiltersApp: React.FC = () => {
     },
     [
       modal.isEdit,
+      modal.scope,
       sharedFilters,
       saveSharedFilters,
       storageService,
@@ -527,6 +559,8 @@ export const QuickFiltersApp: React.FC = () => {
       onContextMenu={handleContextMenu}
       onSharedContextMenu={handleSharedContextMenu}
       onReorder={handleReorderFilter}
+      onSharedReorder={handleReorderSharedFilter}
+      canEditShared={canEditShared}
     />
   );
 
@@ -546,11 +580,8 @@ export const QuickFiltersApp: React.FC = () => {
             index={contextMenu.index}
             scope={contextMenu.scope}
             canEditShared={canEditShared}
-            sharedEnabled={sharedActive}
             onEdit={handleEditFilter}
             onDuplicate={handleDuplicateFilter}
-            onMakeShared={handleMakeShared}
-            onMakePersonal={handleMakePersonal}
             onDelete={handleDeleteFilter}
             onClose={closeContextMenu}
           />,

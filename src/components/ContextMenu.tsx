@@ -9,11 +9,8 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   index,
   scope,
   canEditShared,
-  sharedEnabled,
   onEdit,
   onDuplicate,
-  onMakeShared,
-  onMakePersonal,
   onDelete,
   onClose,
 }) => {
@@ -91,12 +88,7 @@ export const ContextMenu: React.FC<ContextMenuProps> = ({
   return (
     <div ref={menuRef} id="ytqf-menu">
       {canEdit && renderItem('Edit', () => onEdit(item, index))}
-      {!isShared && renderItem('Duplicate', () => onDuplicate(item, index))}
-      {!isShared &&
-        sharedEnabled &&
-        canEditShared &&
-        renderItem('Make shared', () => onMakeShared(item, index))}
-      {isShared && renderItem('Make personal', () => onMakePersonal(item, index))}
+      {canEdit && renderItem('Duplicate', () => onDuplicate(item, index))}
 
       {canEdit && (
         <>

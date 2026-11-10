@@ -66,8 +66,7 @@ export const FilterModal: React.FC<ModalProps> = ({
 
   if (!isOpen) return null;
 
-  // The scope of an existing filter is changed with "Make shared" / "Make personal".
-  const showScopeSwitch = sharedAvailable && !isEdit;
+  const showScopeSwitch = sharedAvailable;
   const title = isEdit
     ? scope === 'shared'
       ? 'Edit shared filter'

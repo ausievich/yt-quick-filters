@@ -45,7 +45,7 @@ interface Settle {
   y: number;
 }
 
-const INDEX_ATTR = 'data-drag-index';
+const DEFAULT_INDEX_ATTR = 'data-drag-index';
 
 /**
  * Pointer-based drag-to-reorder for a row of items. The lifted item leaves the
@@ -54,7 +54,11 @@ const INDEX_ATTR = 'data-drag-index';
  *
  * Spread `getItemProps(index)` on every item; attach `containerRef` to their parent.
  */
-export const useDragReorder = (count: number, onReorder: (from: number, to: number) => void) => {
+export const useDragReorder = (
+  count: number,
+  onReorder: (from: number, to: number) => void,
+  indexAttribute = DEFAULT_INDEX_ATTR,
+) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<Drag | null>(null);
   const dragRef = useRef<Drag | null>(null);
@@ -81,7 +85,7 @@ export const useDragReorder = (count: number, onReorder: (from: number, to: numb
     settleRef.current = null;
 
     const item = containerRef.current?.querySelector<HTMLElement>(
-      `[${INDEX_ATTR}="${settle.index}"]`,
+      `[${indexAttribute}="${settle.index}"]`,
     );
     if (!item) return;
 
@@ -104,12 +108,12 @@ export const useDragReorder = (count: number, onReorder: (from: number, to: numb
     animation.onfinish = animation.oncancel = () => {
       item.style.zIndex = '';
     };
-  }, [drag]);
+  }, [drag, indexAttribute]);
 
   const findSlot = (current: Drag, pointerX: number, pointerY: number): number | null => {
     const items = [
-      ...(containerRef.current?.querySelectorAll<HTMLElement>(`[${INDEX_ATTR}]`) ?? []),
-    ].filter((item) => Number(item.getAttribute(INDEX_ATTR)) !== current.from);
+      ...(containerRef.current?.querySelectorAll<HTMLElement>(`[${indexAttribute}]`) ?? []),
+    ].filter((item) => Number(item.getAttribute(indexAttribute)) !== current.from);
     const rects = items.map((item) => item.getBoundingClientRect());
 
     // Pointer left the rows (dragged up or down): no insertion point, so the
@@ -217,7 +221,7 @@ export const useDragReorder = (count: number, onReorder: (from: number, to: numb
     }
 
     return {
-      [INDEX_ATTR]: index,
+      [indexAttribute]: index,
       style,
       className: [isLifted && 'dragging', drag && 'shifting'].filter(Boolean).join(' '),
       // A drag ends in a click on the same element; keep it from activating the filter.

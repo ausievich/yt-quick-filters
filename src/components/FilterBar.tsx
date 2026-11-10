@@ -7,8 +7,8 @@ import './FilterBar.css';
 const SharedIcon: React.FC = () => (
   <svg
     className="ytqf-shared-icon"
-    width="12"
-    height="12"
+    width="16"
+    height="16"
     viewBox="0 0 16 16"
     aria-hidden="true"
     focusable="false"
@@ -36,34 +36,57 @@ export const FilterBar: React.FC<FilterBarProps> = ({
   onContextMenu,
   onSharedContextMenu,
   onReorder,
+  onSharedReorder,
+  canEditShared,
 }) => {
-  const { containerRef, isDragging, getItemProps } = useDragReorder(filters.length, onReorder);
+  const {
+    containerRef: personalContainerRef,
+    isDragging: isDraggingPersonal,
+    getItemProps,
+  } = useDragReorder(filters.length, onReorder);
+  const {
+    containerRef: sharedContainerRef,
+    isDragging: isDraggingShared,
+    getItemProps: getSharedItemProps,
+  } = useDragReorder(sharedFilters.length, onSharedReorder, 'data-shared-drag-index');
+  const canReorderShared = canEditShared && !sharedUnsynced;
 
   // Stable keys keep each button's DOM node alive across a reorder.
   const occurrences = new Map<string, number>();
 
   return (
-    <div id="ytqf-bar" ref={containerRef} className={isDragging ? 'is-dragging' : undefined}>
+    <div
+      id="ytqf-bar"
+      ref={personalContainerRef}
+      className={isDraggingPersonal || isDraggingShared ? 'is-dragging' : undefined}
+    >
       <DaysInStatusButton />
 
       <button className="btn ghost" onClick={onAddFilter}>
         Add filter...
       </button>
 
-      {sharedFilters.map((filter, index) => (
-        <button
-          key={`shared:${filter.id}`}
-          className={`btn ytqf-filter ytqf-shared ${activeSharedIndices.has(index) ? 'active' : ''} ${
-            sharedUnsynced ? 'unsynced' : ''
-          }`}
-          title={getSharedTitle(filter, sharedUnsynced)}
-          onClick={() => onFilterClick(filter.query)}
-          onContextMenu={(e) => onSharedContextMenu(e, filter, index)}
-        >
-          <SharedIcon />
-          <span className="lbl">{filter.label}</span>
-        </button>
-      ))}
+      <span ref={sharedContainerRef} className="ytqf-shared-filters">
+        {sharedFilters.map((filter, index) => {
+          const { className, ...dragProps } = getSharedItemProps(index);
+
+          return (
+            <button
+              key={`shared:${filter.id}`}
+              className={`btn ytqf-filter ytqf-shared ${activeSharedIndices.has(index) ? 'active' : ''} ${
+                sharedUnsynced ? 'unsynced' : ''
+              } ${canReorderShared ? className : ''}`}
+              title={getSharedTitle(filter, sharedUnsynced)}
+              onClick={() => onFilterClick(filter.query)}
+              onContextMenu={(e) => onSharedContextMenu(e, filter, index)}
+              {...(canReorderShared ? dragProps : {})}
+            >
+              <SharedIcon />
+              <span className="lbl">{filter.label}</span>
+            </button>
+          );
+        })}
+      </span>
 
       {filters.map((filter, index) => {
         const fingerprint = JSON.stringify([filter.label, filter.query]);

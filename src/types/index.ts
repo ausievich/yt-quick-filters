@@ -42,12 +42,8 @@ export interface ContextMenuProps {
   scope: FilterScope;
   // Shared filters can be changed only by users who can edit the board.
   canEditShared: boolean;
-  // Shared filters are turned on and configured.
-  sharedEnabled: boolean;
   onEdit: (item: Filter, index: number) => void;
   onDuplicate: (item: Filter, index: number) => void;
-  onMakeShared: (item: Filter, index: number) => void;
-  onMakePersonal: (item: Filter, index: number) => void;
   onDelete: (index: number) => void;
   onClose: () => void;
 }
@@ -60,7 +56,7 @@ export interface ModalProps {
   index?: number;
   // The scope of the filter being edited, or the scope a new filter starts in.
   scope: FilterScope;
-  // Offer the Personal / Shared switch (new filters only).
+  // Offer the Personal / Shared switch.
   sharedAvailable: boolean;
   onClose: () => void;
   onSave: (name: string, query: string, scope: FilterScope, index?: number) => void;
@@ -78,6 +74,8 @@ export interface FilterBarProps {
   onContextMenu: (e: React.MouseEvent, item: Filter, index: number) => void;
   onSharedContextMenu: (e: React.MouseEvent, item: SharedFilter, index: number) => void;
   onReorder: (from: number, to: number) => void;
+  onSharedReorder: (from: number, to: number) => void;
+  canEditShared: boolean;
 }
 
 export interface IssueInfo {
