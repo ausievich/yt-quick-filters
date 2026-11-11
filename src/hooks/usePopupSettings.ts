@@ -11,6 +11,12 @@ import { trackEvent } from '../services/analytics';
 type ThresholdKey = 'thresholdYellow' | 'thresholdRed';
 type ThresholdStorageUpdater = (value: number) => Promise<void>;
 
+const SHARED_FILTERS_PRIVACY_NOTICE = `Shared filters are stored on a shared service.
+
+The service operator can access your YouTrack base URL, board ID, shared filter names and queries, and the display name of people who create or update shared filters.
+
+Enable shared filters?`;
+
 const shouldIgnoreMissingContentScript = (error: unknown): boolean =>
   (error instanceof Error ? error.message : String(error)).includes('Receiving end does not exist');
 
@@ -138,6 +144,8 @@ export const usePopupSettings = () => {
   const handleSharedFiltersEnabledChange = useCallback(
     async (event: React.ChangeEvent<HTMLInputElement>) => {
       const value = event.target.checked;
+      if (value && !window.confirm(SHARED_FILTERS_PRIVACY_NOTICE)) return;
+
       setSharedFiltersEnabled(value);
       await storageService.setSharedFiltersEnabled(value);
     },
