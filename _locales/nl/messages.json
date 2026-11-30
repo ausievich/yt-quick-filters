@@ -1,0 +1,10 @@
+{
+  "extensionName": {
+    "message": "YouTrack Snelfilters",
+    "description": "De naam van de extensie zoals getoond in Chrome en de Chrome Web Store."
+  },
+  "extensionDescription": {
+    "message": "Voeg snelfilterknoppen toe aan YouTrack Agile-borden.",
+    "description": "De korte beschrijving van de extensie zoals getoond in Chrome en de Chrome Web Store."
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "extensionName": {
+    "message": "Filtre rapide YouTrack",
+    "description": "Numele extensiei afișat în Chrome și în Chrome Web Store."
+  },
+  "extensionDescription": {
+    "message": "Adaugă butoane de filtrare rapidă pe tablourile Agile din YouTrack.",
+    "description": "Descrierea scurtă a extensiei afișată în Chrome și în Chrome Web Store."
+  }
+}

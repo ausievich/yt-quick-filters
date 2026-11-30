@@ -1,0 +1,10 @@
+{
+  "extensionName": {
+    "message": "Filtri rapidi YouTrack",
+    "description": "Il nome dell'estensione mostrato in Chrome e nel Chrome Web Store."
+  },
+  "extensionDescription": {
+    "message": "Aggiungi pulsanti di filtro rapido alle bacheche Agile di YouTrack.",
+    "description": "La breve descrizione dell'estensione mostrata in Chrome e nel Chrome Web Store."
+  }
+}

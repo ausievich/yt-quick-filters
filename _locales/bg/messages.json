@@ -1,0 +1,10 @@
+{
+  "extensionName": {
+    "message": "Бързи филтри за YouTrack",
+    "description": "Името на разширението, показвано в Chrome и Chrome Web Store."
+  },
+  "extensionDescription": {
+    "message": "Добавяйте бутони за бързи филтри към Agile бордовете на YouTrack.",
+    "description": "Краткото описание на разширението, показвано в Chrome и Chrome Web Store."
+  }
+}
